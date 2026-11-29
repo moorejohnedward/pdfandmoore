@@ -200,7 +200,7 @@ public sealed class MailSettingsStore
 
     private static MailSettings JohnsDefaults()
     {
-        const string phone = "702-283-4536";
+        // No phone number here: this repo is public. Add it in Mail settings > Signature (saved only on this PC).
         return new MailSettings
         {
             Accounts =
@@ -214,19 +214,19 @@ public sealed class MailSettingsStore
                         {
                             Address = "john@kona-hydrostatic-testing.com", Business = "Kona Hydrostatic Testing", Folder = "KHT",
                             Hints = "hydro, hydrostatic, cylinder, tank, sherwood, psi, pci, scba, hfd, fire, visual inspection, valve, distribution",
-                            Signature = $"John Moore\nCo-Owner, Kona Hydrostatic Testing\nKailua-Kona, HI\n{phone}\njohn@kona-hydrostatic-testing.com\nkona-hydrostatic-testing.com",
+                            Signature = $"John Moore\nCo-Owner, Kona Hydrostatic Testing\nKailua-Kona, HI\njohn@kona-hydrostatic-testing.com\nkona-hydrostatic-testing.com",
                         },
                         new SendIdentity
                         {
                             Address = "john@divemoore.com", Business = "Dive Moore LLC", Folder = "Dive Moore",
                             Hints = "dive, diving, scuba, dan, padi, insurance, liability, dobor, permit, charter, honokohau, course, certification",
-                            Signature = $"John Moore\nDive Moore LLC\nKailua-Kona, HI\n{phone}\njohn@divemoore.com\ndivemoore.com",
+                            Signature = $"John Moore\nDive Moore LLC\nKailua-Kona, HI\njohn@divemoore.com\ndivemoore.com",
                         },
                         new SendIdentity
                         {
                             Address = "john@vintagescubamuseumofthepacific.com", Business = "Vintage Scuba Museum of the Pacific", Folder = "Museum",
                             Hints = "museum, vintage, antique, exhibit, display, donation, collection, history, artifact",
-                            Signature = $"John Moore\nVintage Scuba Museum of the Pacific\nKailua-Kona, HI\n{phone}\njohn@vintagescubamuseumofthepacific.com",
+                            Signature = $"John Moore\nVintage Scuba Museum of the Pacific\nKailua-Kona, HI\njohn@vintagescubamuseumofthepacific.com",
                         },
                     },
                 },

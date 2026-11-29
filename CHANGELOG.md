@@ -2,6 +2,12 @@
 
 A record of what was built and when (Hawaii time). Newest first.
 
+## v9.9.1 — Sunday, November 29, 2026
+**Security fixes**
+- **Links can't take over the editor.** The main window can open and save files, send email and sign, so it now only runs the app's own pages and only takes commands from them. A link inside a PDF or document that would have opened in the editor window opens in your normal web browser instead (the Office editors already worked this way).
+- **Safer fallback when converting a web page or document to PDF.** If the Edge engine can't make the PDF and the app falls back to a plain text layout, it now reads the page without running anything in it.
+- **No phone number in the app's public code.** New email signatures no longer have a phone number filled in; add it once in Mail settings > Signature (it's saved only on your PC). Signatures you already saved don't change.
+
 ## v9.9.0 — Monday, November 16, 2026
 **Profiles: several people can share PDF and Moore, each with their own sign-in**
 - **Who's using PDF and Moore?** A start-up screen with a big round initial for each person, like Chrome or Netflix profiles. It shows when more than one person is set up or anyone has a PIN; with just one person and no PIN, the app starts straight up like before.

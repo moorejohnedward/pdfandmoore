@@ -143,3 +143,20 @@ Each entry records what was built, why, and the concepts behind it. CHANGELOG.md
 - **Testing:** compiled on GitHub's Windows build server; the rest needs a real Windows PC.
 
 **Concepts:** per-user data isolation, browser profiles and user data folders, password hashing (salts, key stretching, PBKDF2) and constant-time comparison, data migration that can be retried safely, inter-process signaling with named events, process ID reuse.
+
+---
+
+## 2026-11-29: v9.9.1, security fixes (security review)
+
+**Why:** security review of all of John's apps, held to the same standard as kht-checkin.
+
+**Found and fixed**
+- **The main window had no navigation lock and trusted every message.** `HostBridge` gives the page 51 commands, including reading any file path (`readPath`), saving files, sending email and signing. The Office editor window already kept itself on `https://app.pdfandmoore/` (`NavigationStarting`), but the main window didn't, and neither window checked who sent a message. If anything (a link in a PDF, a redirect) had loaded an outside page into the main window, that page could have used the bridge. Now both windows accept `WebMessageReceived` only when `args.Source` is an app page (`MainWindow.IsAppPage`), and the main window sends any outside navigation to the normal browser.
+- **Fallback HTML parsing ran in the live page.** `renderHtml` in `convert.js` falls back to a text layout when the Edge engine can't print; it put the file's HTML into `innerHTML` of a live element, where `<img onerror>` would run. It now uses `DOMParser`, which builds the page inertly (no scripts, no image loads).
+- **Personal phone number in public code.** `MailSettingsStore.JohnsDefaults` still had John's cell number in three default signatures after the 11/23 Gmail clean-up. Removed; the number is added in Mail settings and stays in the per-profile settings on the PC. (It is still in older commits on GitHub; see the security plan.)
+- Checked and fine: email bodies render in a sandboxed iframe with scripts off and a strict CSP; Claude replies are escaped before the small markdown formatter; phone signing uses a random 128-bit one-time link that expires in 15 minutes, with size limits; the Claude API key is encrypted with Windows DPAPI; the updater already refuses a release without a matching SHA-256.
+- Added `CLAUDE.md` (security rules for AI-assisted work on this repo) and `.claude/settings.json` (blocks reading key files, force pushes, `--no-verify` and `sudo`).
+
+**To test on SHOP-DESK:** open a PDF that has a web link, click it: it should open in your browser, and the editor should stay put. Open a .docx and a .html file and make PDFs from them as before.
+
+**Concepts:** the WebView2 host bridge as a trust boundary, origin checks on messages (`args.Source`), inert HTML parsing vs. `innerHTML`, keeping personal data out of public repos (and why deleting it in a new commit doesn't remove it from history).
