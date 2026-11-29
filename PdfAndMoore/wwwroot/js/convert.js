@@ -118,7 +118,9 @@ async function renderHtml(title, html, opts = {}) {
   });
   if (bytes) return bytes;
   // DOMParser builds the page without running scripts or loading pictures (innerHTML on a live element would).
-  const div = new DOMParser().parseFromString(html.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<title[\s\S]*?<\/title>/gi, ''), 'text/html').body;
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  page.querySelectorAll('style, title, script, noscript, template').forEach((n) => n.remove());
+  const div = page.body;
   div.querySelectorAll('p, h1, h2, h3, h4, li, tr, br, div').forEach((n) => n.append('\n'));
   div.querySelectorAll('td, th').forEach((n) => n.append('\t'));
   return textToPdf(title, div.textContent);
