@@ -70,7 +70,11 @@ public partial class OfficeEditorWindow : Window
                     HostBridge.OpenInBrowser(args.Uri);
                 }
             };
-            _core.WebMessageReceived += async (_, args) => await HandleAsync(args.TryGetWebMessageAsString());
+            _core.WebMessageReceived += async (_, args) =>
+            {
+                if (!MainWindow.IsAppPage(args.Source)) return; // never take commands from a page that isn't ours
+                await HandleAsync(args.TryGetWebMessageAsString());
+            };
             _core.NavigationCompleted += (_, args) =>
             {
                 Splash.Visibility = Visibility.Collapsed;

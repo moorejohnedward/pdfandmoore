@@ -13,6 +13,10 @@ namespace PdfAndMoore;
 public partial class MainWindow : Window
 {
     private const string AppHost = "app.pdfandmoore";
+
+    /// <summary>True only for pages the app serves itself (https://app.pdfandmoore/...).</summary>
+    internal static bool IsAppPage(string? uri) =>
+        uri != null && uri.StartsWith($"https://{AppHost}/", StringComparison.OrdinalIgnoreCase);
     private const string AppName = "PDF and Moore";
 
     private readonly string? _startupFile;
@@ -70,8 +74,23 @@ public partial class MainWindow : Window
                 HostBridge.OpenInBrowser(args.Uri);
             };
 
+            // The editor window can read and save files, send email and sign. Only the app's own pages may drive it:
+            // anything else (a link in a PDF, a redirect) opens in the normal web browser instead.
+            core.NavigationStarting += (_, args) =>
+            {
+                if (!IsAppPage(args.Uri))
+                {
+                    args.Cancel = true;
+                    HostBridge.OpenInBrowser(args.Uri);
+                }
+            };
+
             _bridge = new HostBridge(this, core, new HtmlToPdfService(PrintView.CoreWebView2));
-            core.WebMessageReceived += async (_, args) => await _bridge.HandleAsync(args.TryGetWebMessageAsString());
+            core.WebMessageReceived += async (_, args) =>
+            {
+                if (!IsAppPage(args.Source)) return; // never take commands from a page that isn't ours
+                await _bridge.HandleAsync(args.TryGetWebMessageAsString());
+            };
             core.NavigationCompleted += (_, args) =>
             {
                 Splash.Visibility = Visibility.Collapsed;

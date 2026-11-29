@@ -117,8 +117,10 @@ async function renderHtml(title, html, opts = {}) {
     return null;
   });
   if (bytes) return bytes;
-  const div = document.createElement('div');
-  div.innerHTML = html.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<title[\s\S]*?<\/title>/gi, '');
+  // DOMParser builds the page without running scripts or loading pictures (innerHTML on a live element would).
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  page.querySelectorAll('style, title, script, noscript, template').forEach((n) => n.remove());
+  const div = page.body;
   div.querySelectorAll('p, h1, h2, h3, h4, li, tr, br, div').forEach((n) => n.append('\n'));
   div.querySelectorAll('td, th').forEach((n) => n.append('\t'));
   return textToPdf(title, div.textContent);
