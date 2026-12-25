@@ -234,3 +234,35 @@ body:not(.app-mail) .title-block { min-width: min-content; }
 .profile-btn:focus-visible { outline: 3px solid var(--ocean); outline-offset: 2px; }
 html:not([data-size='normal']) .profile-btn { width: 42px; height: 42px; font-size: 19px; }
 .profile-btn.hidden { display: none; }
+
+/* ---------- v9.10 Tabs: one per open document, and Full page ---------- */
+.tab-strip { display: none; align-items: flex-end; gap: 4px; flex: none; padding: 4px 16px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+body.has-tabs:not(.app-mail) .tab-strip { display: flex; }
+.tab-list { display: flex; gap: 3px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tab-list::-webkit-scrollbar { display: none; }
+.doc-tab {
+  display: flex; align-items: center; width: 230px; flex: 0 1 auto; min-width: 120px; height: 36px; border-radius: 10px 10px 0 0;
+  background: var(--surface-2); color: var(--text-2); border-top: 3px solid transparent;
+}
+.doc-tab:hover { background: color-mix(in srgb, var(--ocean) 16%, var(--surface-2)); }
+.doc-tab.on { background: color-mix(in srgb, var(--ocean) 26%, var(--surface)); border-top-color: var(--ocean); color: var(--text); font-weight: 600; }
+.doc-tab-main { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; height: 100%; border: 0; background: none; padding: 0 2px 0 10px; text-align: left; font-weight: inherit; font-size: 14px; }
+.doc-tab-main .ms { font-size: 18px; color: var(--coral); flex: none; }
+.doc-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-tab-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--sun); flex: none; }
+.doc-tab-x { width: 26px; height: 26px; margin-right: 5px; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; flex: none; color: inherit; }
+.doc-tab-x .ms { font-size: 17px; }
+.doc-tab-x:hover { background: var(--press); }
+.tab-new { width: 34px; height: 32px; margin-bottom: 2px; border: 0; border-radius: 10px; background: none; display: grid; place-items: center; flex: none; color: var(--text-2); }
+.tab-new:hover { background: var(--hover); }
+.tab-new.on { background: var(--blue-soft); color: var(--text); }
+.tab-tool { display: inline-flex; align-items: center; gap: 6px; height: 32px; margin-bottom: 2px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--surface-2); color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap; flex: none; }
+.tab-tool:hover { background: color-mix(in srgb, var(--ocean) 22%, var(--surface-2)); }
+.tab-tool .ms { font-size: 20px; }
+.tab-strip button:focus-visible { outline: 2px solid var(--ocean); outline-offset: -2px; }
+.tab-save, body.no-doc .tab-tool { display: none; }
+body.menu-hidden .tab-save { display: inline-flex; }
+html[data-size='xl'] .tab-strip { zoom: 1.14; }
+
+body.menu-hidden:not(.app-mail) :is(.topbar, .ribbon-wrap, .command-wrap, .sidebar) { display: none; }
+@media print { .tab-strip { display: none !important; } }

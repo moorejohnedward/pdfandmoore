@@ -162,9 +162,10 @@ export async function getRecentFiles() {
   return callHost('getRecent');
 }
 
-export async function setDirty(dirty, title) {
+/** unsaved = names of every open document with unsaved changes (v9.10), for the question when the window closes. */
+export async function setDirty(dirty, title, unsaved = []) {
   if (!webview) return;
-  return callHost('setState', { dirty, title });
+  return callHost('setState', { dirty, title, unsaved: unsaved.join('\n') });
 }
 
 /** Open claude.ai (the person's own Claude account) in a window beside the document. */

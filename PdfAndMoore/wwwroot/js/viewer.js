@@ -106,8 +106,15 @@ class PageView {
     if (seq !== this.renderSeq) return;
     this.rendered = true;
     await this.renderTextLayer();
+    if (seq !== this.renderSeq) return;
     this.renderAnnots();
     this.renderForms();
+  }
+
+  /** This page is no longer on screen (its document was closed or another tab is showing): stop drawing it. */
+  retire() {
+    this.renderSeq = (this.renderSeq || 0) + 1;
+    if (this.renderTask) this.renderTask.cancel();
   }
 
   async renderTextLayer() {
@@ -592,6 +599,7 @@ export function rebuild() {
   const list = $('#pageList');
   list.replaceChildren();
   if (!state.doc) {
+    views.forEach((v) => v.retire());
     views.clear();
     return;
   }
@@ -608,6 +616,7 @@ export function rebuild() {
     list.append(v.div);
     observer.observe(v.div);
   }
+  views.forEach((v, k) => keep.get(k) !== v && v.retire());
   views.clear();
   keep.forEach((v, k) => views.set(k, v));
   views.forEach((v) => {
@@ -666,6 +675,20 @@ export function scrollToPage(i, { smooth = true } = {}) {
   if (!page) return;
   const v = views.get(page.id);
   if (v) container.scrollTo({ top: v.div.offsetTop - 16, behavior: smooth ? 'smooth' : 'auto' });
+}
+
+/** Where you are in the document: the page, and how far down it (as a share of its height, so zoom doesn't matter). */
+export function readSpot() {
+  const page = state.doc && state.doc.pages[state.currentPage];
+  const v = page && views.get(page.id);
+  return v ? { page: state.currentPage, at: (container.scrollTop - v.div.offsetTop) / Math.max(1, v.div.offsetHeight), x: container.scrollLeft } : { page: 0, at: 0 };
+}
+export function goToSpot({ page, at, x = null }) {
+  const p = state.doc && state.doc.pages[Math.min(page, state.doc.pages.length - 1)];
+  const v = p && views.get(p.id);
+  if (!v) return;
+  container.scrollTop = v.div.offsetTop + (at ? at * v.div.offsetHeight : -16);
+  if (x !== null) container.scrollLeft = x;
 }
 
 export function getView(pageId) {
@@ -1104,7 +1127,7 @@ function openNoteEditor(view, a, isNew = false) {
   ta.value = a.text || '';
   const popup = el(
     'div',
-    { class: 'note-popup', style: { left: p[0] + 26 + 'px', top: p[1] + 'px' } },
+    { class: 'note-popup', 'data-saved': ta.value, style: { left: p[0] + 26 + 'px', top: p[1] + 'px' } },
     el('div', { class: 'note-head' }, icon('chat_bubble'), el('span', {}, 'Comment')),
     ta,
     el(

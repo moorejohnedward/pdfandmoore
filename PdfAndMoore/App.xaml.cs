@@ -92,6 +92,9 @@ public partial class App : Application
             return;
         }
 
+        // v9.10: already open? Show the file as a new tab there instead of in another window.
+        if (fileToOpen != null && Profiles.LiveSessionProfileId() != null && OpenInTab.TrySend(fileToOpen, asPdf)) return;
+
         var window = new MainWindow(fileToOpen, asPdf);
         window.Show();
     }

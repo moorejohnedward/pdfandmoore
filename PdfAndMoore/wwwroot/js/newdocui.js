@@ -70,8 +70,8 @@ export async function createDocument(plan, { onNeedLogo } = {}) {
     busy(false);
   }
   const name = String(plan.title || 'New form').replace(/[\\/:*?"<>|]/g, '-').slice(0, 80) + '.pdf';
-  await window.pdfAndMoore.openFiles([{ name, path: null, bytes: built.bytes }], { askDiscard: true });
-  if (!state.doc || state.doc.name !== name) throw new Error('The new document was not opened.');
+  const opened = await window.pdfAndMoore.openFiles([{ name, path: null, bytes: built.bytes }], { evenIfBusy: true });
+  if (!opened) throw new Error('The new document was not opened.');
   const annots = fieldAnnots(built.fields);
   built.fields.forEach((f, i) => state.doc.pages[f.pageIndex].annots.push(annots[i]));
   state.doc.dirty = true;

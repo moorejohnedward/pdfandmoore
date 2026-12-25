@@ -21,6 +21,8 @@ public partial class MainWindow : Window
     private CoreWebView2Environment? _env;
     private ClaudeWebWindow? _claudeWindow;
     private bool _dirty;
+    private string[] _unsaved = Array.Empty<string>(); // names of the open tabs with unsaved changes (v9.10)
+    private bool _closing; // asking about unsaved changes, or saving them, before closing
     private bool _closeAfterSave;
     private bool _forceClose;
     private string? _baseTitle; // the document's title, before " - John"
@@ -103,12 +105,28 @@ public partial class MainWindow : Window
     internal void OnEditorReady()
     {
         _ = CheckForUpdateQuietlyAsync();
+        OpenInTab.Listen(OpenFromAnotherCopyAsync);
         if (_startupFile != null)
         {
             if (!_startupAsPdf && OfficeTypes.EditorFor(_startupFile) != null) OpenInEditor(_startupFile);
             else _bridge?.SendEvent(_startupAsPdf ? "openPathAsPdf" : "openPath", _startupFile);
         }
         if (_startupReadText != null) _bridge?.SendEvent("readTextPath", _startupReadText);
+    }
+
+    /// <summary>A PDF was double-clicked while the app is open: show it as a new tab here (v9.10).</summary>
+    private static async Task<bool> OpenFromAnotherCopyAsync(string path, bool asPdf)
+    {
+        return await Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            var windows = Application.Current.Windows.OfType<MainWindow>().Where(w => w.IsVisible && !w._closing && w._bridge != null).ToList();
+            MainWindow? main = windows.FirstOrDefault(w => w.IsActive) ?? windows.FirstOrDefault();
+            if (main == null) return false;
+            main._bridge!.SendEvent(asPdf ? "openPathAsPdf" : "openPath", path);
+            if (main.WindowState == WindowState.Minimized) main.WindowState = WindowState.Normal;
+            main.Activate();
+            return true;
+        });
     }
 
     private static bool _updateChecked;
@@ -167,9 +185,10 @@ public partial class MainWindow : Window
     }
 
     /// <summary>The editor reports unsaved changes and the window title.</summary>
-    internal void SetDocumentState(bool dirty, string? title)
+    internal void SetDocumentState(bool dirty, string? title, string[] unsaved)
     {
         _dirty = dirty;
+        _unsaved = unsaved;
         if (!string.IsNullOrWhiteSpace(title))
         {
             _baseTitle = title;
@@ -204,6 +223,7 @@ public partial class MainWindow : Window
     internal void CancelPendingClose()
     {
         _closeAfterSave = false;
+        _closing = false;
         App.CancelSignOut();
     }
 
@@ -215,11 +235,20 @@ public partial class MainWindow : Window
             CloseClaudeWindow();
             return;
         }
-        var answer = MessageBox.Show(this, "Do you want to save your changes before closing?", AppName,
+        _closing = true;
+        string question = _unsaved.Length > 1
+            ? $"{_unsaved.Length} open documents have unsaved changes:\n\n" +
+              string.Join("\n", _unsaved.Take(10).Select(n => "•  " + n)) + (_unsaved.Length > 10 ? "\n…" : "") +
+              "\n\nDo you want to save them before closing?"
+            : _unsaved.Length == 1
+                ? $"Do you want to save your changes to \"{_unsaved[0]}\" before closing?"
+                : "Do you want to save your changes before closing?";
+        var answer = MessageBox.Show(this, question, AppName,
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (answer == MessageBoxResult.Cancel)
         {
             e.Cancel = true;
+            _closing = false;
             App.CancelSignOut();
         }
         else if (answer == MessageBoxResult.Yes)

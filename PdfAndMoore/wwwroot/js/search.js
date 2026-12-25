@@ -83,6 +83,15 @@ export function docChanged() {
   if (api.app() === 'docs') runLive();
 }
 
+/** Another tab came up: start with an empty box, so it doesn't jump away from where you were. */
+export function tabSwitched() {
+  update();
+  if (api.app() === 'docs' && query()) {
+    clear();
+    hidePop();
+  }
+}
+
 function clear() {
   input().value = '';
   pick = -1;

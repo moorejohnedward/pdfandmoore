@@ -7,6 +7,7 @@
         Width="1440" Height="900"
         MinWidth="900" MinHeight="600"
         WindowStartupLocation="CenterScreen"
+        KeyboardNavigation.ControlTabNavigation="None"
         Background="#F9FBFD">
     <Grid>
         <!-- The editor (menus, toolbar, pages, Claude panel) is a web page shown by Edge WebView2. -->

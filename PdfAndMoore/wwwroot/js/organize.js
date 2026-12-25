@@ -52,7 +52,7 @@ function lazyThumbs(root) {
 // ---------------------------------------------------------------------------
 export function initThumbnails() {
   on('structure', renderThumbnails);
-  on('docopen', renderThumbnails);
+  on('docswitch', renderThumbnails);
   on('pagechange', (i) => {
     document.querySelectorAll('#thumbs .thumb').forEach((t, n) => t.classList.toggle('current', n === i));
     const cur = document.querySelectorAll('#thumbs .thumb')[i];

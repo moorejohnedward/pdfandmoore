@@ -81,6 +81,15 @@
       <div id="commandPop" class="command-pop"></div>
     </div>
 
+    <!-- Open documents (v9.10), one tab each; built by js/tabs.js. Stays put when the menus are hidden. -->
+    <div id="tabStrip" class="tab-strip">
+      <div id="tabList" class="tab-list" role="tablist" aria-label="Open documents"></div>
+      <button id="tabNew" class="tab-new" title="Open another document" aria-label="Open another document"><span class="ms">add</span></button>
+      <span class="grow"></span>
+      <button id="tabSave" class="tab-tool tab-save" title="Save (Ctrl+S)"><span class="ms">save</span><span>Save</span></button>
+      <button id="btnFullPage" class="tab-tool" title="Hide the menus and tools to see the whole page (F11)"><span class="ms">fullscreen</span><span>Full page</span></button>
+    </div>
+
     <!-- Shown when something on the page is selected -->
     <div id="contextBar" class="context-bar"></div>
 

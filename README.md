@@ -129,6 +129,8 @@ That single file is the whole app. On their PC:
 
 | Area | Features |
 |---|---|
+| **Tabs** | Several documents open at once, one tab each (Ctrl+Tab to switch, Ctrl+W to close). Double-clicked PDFs join the open window |
+| **Full page** | F11 hides the menus and panels so the whole page fits on screen |
 | **View** | Smooth scrolling, zoom (Ctrl + mouse wheel), fit width/page, page thumbnails, find (Ctrl+F), print |
 | **Edit & mark up** | Add text, **edit existing text**, highlight/underline/strike out selected text, draw, rectangles, ellipses, lines, arrows, whiteout, sticky-note comments, images, undo/redo |
 | **Fillable forms** | Fill in any PDF form; **Edit fields** to add, move, resize, rename, retype or delete fields; text, checkbox, radio, dropdown, date and **signature** fields; **Detect fields** finds blanks, table cells and check boxes automatically; **Auto-name** names fields from their labels (e.g. `IP Lockup - Pass`); Ctrl+D copies a field just below it |
@@ -167,6 +169,7 @@ PdfAndMoore/
    ├─ index.html, css/app.css      Google Docs–style layout
    └─ js/
       ├─ app.js        Menus, toolbar, shortcuts, open/save
+      ├─ tabs.js       Document tabs and Full page (v9.10)
       ├─ host.js       Talks to C# (HostBridge) through WebView2 messages
       ├─ doc.js        Document model and saving (pdf-lib)
       ├─ viewer.js     Page rendering (PDF.js) and all drawing/editing tools

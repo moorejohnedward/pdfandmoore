@@ -16,7 +16,10 @@ export const MODELS = [
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (fastest, cheapest)' },
 ];
 
-let messages = []; // {role, content, display}
+let messages = []; // {role, content, display}: the chat about the document on screen
+const chats = new WeakMap(); // document -> its chat, so each tab keeps its own (v9.10)
+const START_CHAT = {}; // stands for the start screen in `chats`
+let chatOf = START_CHAT;
 let busyReply = false;
 let docTextCache = null;
 let settings = {};
@@ -27,9 +30,16 @@ const EDIT_WORDS = /^(?:please\s+|can you\s+|could you\s+|i (?:need|want) (?:you
 
 export async function initClaude() {
   settings = (await getSettings()) || {};
-  on('docopen', () => {
-    if (keepChat) return;
-    messages = [];
+  on('docswitch', () => {
+    const next = state.doc || START_CHAT;
+    if (keepChat && !chats.has(next)) {
+      // The assistant made this document: the chat carries on here, and the old tab keeps a copy.
+      chats.set(chatOf, messages.slice());
+    } else {
+      chats.set(chatOf, messages);
+      messages = chats.get(next) || [];
+    }
+    chatOf = next;
     docTextCache = null;
     renderChat();
   });
@@ -60,6 +70,9 @@ export async function initClaude() {
   $('#claudeSend').addEventListener('click', submit);
   renderChat();
 }
+
+/** True while the assistant is answering or changing the document on screen. */
+export const isAnswering = () => busyReply || keepChat;
 
 function openPanel() {
   emit('panel', 'claude');

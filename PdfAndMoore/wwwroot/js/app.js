@@ -3,15 +3,15 @@ import * as host from './host.js';
 import { state, on, emit, undo, redo, checkpoint, changed } from './state.js';
 import { loadSource, pagesForSource, readFormFields, buildPdf, blankPdfBytes, getPageText, renderPageToCanvas } from './doc.js';
 import {
-  initViewer, rebuild, setZoom, applyFit, setTool, scrollToPage, markupSelection, hideSelectionMenu, getSelectedText,
+  initViewer, setZoom, applyFit, setTool, scrollToPage, markupSelection, hideSelectionMenu, getSelectedText,
   deleteSelectedAnnot, updateSelectedAnnot, nudgeSelected, refreshSearchHighlights, placeImage, pickRegion, cssScale,
 } from './viewer.js';
-import { el, icon, $, $$, toast, busy, busyProgress, dialog, confirmDialog, promptDialog, extOf, baseName, loadImage, debounce } from './util.js';
+import { el, icon, $, $$, toast, busy, busyProgress, dialog, confirmDialog, promptDialog, extOf, baseName, loadImage, debounce, sleep } from './util.js';
 import { fileToPdf, kindOf, exportWord, exportExcel, exportText, exportHtml, exportImages, compressPdf } from './convert.js';
-import { initThumbnails, renderThumbnails, openOrganizer, rotatePages, deletePages, insertBlank, insertFromFiles, insertFiles, extractPages, splitDialog, parseRanges } from './organize.js';
+import { initThumbnails, openOrganizer, rotatePages, deletePages, insertBlank, insertFromFiles, insertFiles, extractPages, splitDialog, parseRanges } from './organize.js';
 import { ocrPages, grabRegion, grabTextFromImageBytes, pageNeedsOcr } from './ocr.js';
 import { initForms, setFormMode, detectFields, autoNameAll, startSigning, duplicateSelected, renderFormPanel, addField, signatureDialog } from './forms.js';
-import { initClaude, settingsDialog, signInDialog, mode as aiMode, aiSettings, localModelId } from './claude.js';
+import { initClaude, settingsDialog, signInDialog, mode as aiMode, aiSettings, localModelId, isAnswering } from './claude.js';
 import { parseWithRules, runActions, buildAiPrompt, parseAiReply, EXAMPLES } from './commands.js';
 import * as localai from './localai.js';
 import { findAnnot } from './state.js';
@@ -20,6 +20,7 @@ import * as newdocui from './newdocui.js';
 import * as restore from './restore.js';
 import * as mail from './mail.js';
 import * as search from './search.js';
+import * as tabs from './tabs.js';
 import { printPdfBytes } from './print.js';
 import { openSettings, initLook } from './settings.js';
 
@@ -112,9 +113,46 @@ async function officeToPdfDialog() {
   if (files.length) await openFiles(files, { asPdf: true });
 }
 
-/** Open one or more files (any supported type). Several files are combined into one PDF. */
-async function openFiles(files, { askDiscard = true, asPdf = false } = {}) {
-  if (!files || !files.length) return;
+// ---------------------------------------------------------------------------
+// Tabs (v9.10)
+// ---------------------------------------------------------------------------
+let commandRunning = false; // "Tell it what to change" is working on the document on screen
+
+/** Why the document on screen can't be left right now, or null. */
+function whyBusy() {
+  if (commandRunning || isAnswering()) return 'Still working on this document. You can switch as soon as it finishes.';
+  if ($('#busy').classList.contains('show') || document.querySelector('.modal-backdrop') || document.body.classList.contains('organizing')) return 'Finish what is open on this document first.';
+  return null;
+}
+function canLeave() {
+  const why = whyBusy();
+  if (why) toast(why);
+  return !why;
+}
+
+/** Files sent by Windows (double-clicked, "Open with") wait their turn if the app is in the middle of something. */
+let fromWindows = Promise.resolve();
+function openFromWindows(path, opts) {
+  fromWindows = fromWindows.then(async () => {
+    if (whyBusy()) toast(`${path.split(/[\\/]/).pop()} will open when this is finished.`);
+    while (whyBusy()) await sleep(300);
+    setApp('docs');
+    await openPath(path, opts);
+  });
+}
+
+/** Open several files, each in its own tab. */
+async function openEach(files) {
+  if (!files.length || !canLeave()) return;
+  for (let i = 0; i < files.length; i++) await openFiles([files[i]], { quiet: files.length > 1 });
+}
+
+/**
+ * Open a document in a new tab. Several files passed together are combined into one PDF.
+ * Returns the document, or null if it didn't open here.
+ */
+async function openFiles(files, { asPdf = false, quiet = false, evenIfBusy = false } = {}) {
+  if (!files || !files.length) return null;
   if (!asPdf && files.length === 1 && officeEditable(files[0])) {
     try {
       await host.editOffice(files[0].path);
@@ -122,9 +160,15 @@ async function openFiles(files, { askDiscard = true, asPdf = false } = {}) {
     } catch (e) {
       toast(e.message || String(e), { error: true, ms: 7000 });
     }
-    return;
+    return null;
   }
-  if (askDiscard && !(await confirmDiscard())) return;
+  if (!evenIfBusy && !canLeave()) return null;
+  const already = files.length === 1 && tabs.tabForPath(files[0].path);
+  if (already) {
+    tabs.showTab(already);
+    if (!quiet) toast(`${files[0].name} is already open.`);
+    return already.doc;
+  }
   busy(files.length > 1 ? 'Combining files…' : `Opening ${files[0].name}…`);
   try {
     const sources = [];
@@ -145,7 +189,7 @@ async function openFiles(files, { askDiscard = true, asPdf = false } = {}) {
       if (list.length) fields[s.id] = list;
     }
     const single = files.length === 1 && kindOf(files[0].name) === 'pdf';
-    state.doc = {
+    const doc = {
       name: files.length === 1 ? baseName(files[0].name) + '.pdf' : baseName(files[0].name) + ' (combined).pdf',
       path: single ? files[0].path : null,
       sources,
@@ -155,32 +199,18 @@ async function openFiles(files, { askDiscard = true, asPdf = false } = {}) {
       prepared: {},
       dirty: !single,
     };
-    state.history = [];
-    state.future = [];
-    state.selectedAnnot = null;
-    state.currentPage = 0;
-    state.searchQuery = '';
-    state.formMode = 'fill';
-    document.body.dataset.formMode = 'fill';
-    document.body.classList.remove('no-doc');
-    $('#docTitle').value = baseName(state.doc.name);
-    rebuild();
-    emit('docopen');
-    updateTitle();
-    $('#viewer').scrollTop = 0;
-    requestAnimationFrame(() => {
-      applyFit('width');
-      $('#viewer').scrollTop = 0;
-    });
+    tabs.addTab(doc);
     busy(false);
+    if (quiet) return doc;
     const nFields = Object.values(fields).reduce((n, l) => n + l.length, 0);
     if (nFields) {
       toast(`This PDF has ${nFields} fillable fields. Click a box to fill it in, or use the Form panel to edit them.`, { ms: 5000 });
-      showPanel('form');
+      if (!tabs.menuHidden()) showPanel('form');
     }
     // Scans and photos: offer to read the text.
     if (anyImage || (pages.length <= 60 && (await pageNeedsOcr(pages[0])) && (await pageNeedsOcr(pages[pages.length - 1])))) {
       setTimeout(async () => {
+        if (state.doc !== doc || whyBusy()) return; // you've already moved on
         const ok = await confirmDialog(
           'Make the text searchable?',
           'This looks like a scan or photo, so its text cannot be selected or searched yet. Read the text now? Pages that are sideways, upside down or crooked will be straightened.',
@@ -189,10 +219,12 @@ async function openFiles(files, { askDiscard = true, asPdf = false } = {}) {
         if (ok) runOcr('all');
       }, 300);
     }
+    return doc;
   } catch (e) {
     busy(false);
     toast(e.message || String(e), { error: true, ms: 7000 });
     console.error(e);
+    return null;
   }
 }
 
@@ -214,12 +246,10 @@ async function newFile(kind) {
 }
 
 async function openDialog() {
-  const files = await host.openFiles({ multiple: true });
-  if (files.length) await openFiles(files);
+  await openEach(await host.openFiles({ multiple: true }));
 }
 
 async function newBlank() {
-  if (!(await confirmDiscard())) return;
   const size = await dialog({
     title: 'New blank PDF',
     body: 'Choose a page size.',
@@ -231,8 +261,9 @@ async function newBlank() {
     ],
   });
   if (!size) return;
-  await openFiles([{ name: 'Untitled.pdf', path: null, bytes: await blankPdfBytes(size) }], { askDiscard: false });
-  state.doc.dirty = true;
+  const doc = await openFiles([{ name: 'Untitled.pdf', path: null, bytes: await blankPdfBytes(size) }]);
+  if (!doc) return;
+  doc.dirty = true;
   updateTitle();
 }
 
@@ -255,15 +286,37 @@ async function combineDialog() {
   await openFiles(files, { asPdf: true });
 }
 
-async function closeDocument() {
-  if (!(await confirmDiscard())) return;
-  state.doc = null;
-  document.body.classList.add('no-doc');
-  $('#docTitle').value = APP;
-  rebuild();
-  renderThumbnails();
-  emit('docopen');
-  renderStart();
+/** Close a tab (the one on screen unless told otherwise), asking about unsaved changes first. */
+async function closeDocument(tab = tabs.activeTab()) {
+  if (!tab || !canLeave()) return;
+  if (tab.doc.dirty) {
+    if (!tabs.showTab(tab)) return; // show what the question is about
+    if (!(await confirmDiscard())) return;
+  }
+  tabs.removeTab(tab);
+}
+
+/** Save every document with unsaved changes. Stops (false) at the first one that is cancelled. */
+async function saveAll() {
+  for (const tab of tabs.unsavedTabs()) {
+    if (!tabs.showTab(tab) || !(await save(false))) return false;
+  }
+  return true;
+}
+
+/** Everything around the page that shows something about the open document. */
+function documentSwitched({ isNew }) {
+  $('#docTitle').value = state.doc ? baseName(state.doc.name) : APP;
+  textCache.clear();
+  findHits = [];
+  findIdx = -1;
+  hideCommandPop();
+  if (!isNew) search.tabSwitched();
+  renderFormPanel();
+  renderComments();
+  renderPageCounter();
+  renderContextBar();
+  if (!state.doc) renderStart();
   updateTitle();
 }
 
@@ -276,9 +329,10 @@ function docFileName(ext = 'pdf') {
 }
 
 async function save(saveAs = false) {
-  if (!state.doc) return false;
+  const doc = state.doc; // stays the same document even if another tab comes up while it saves
+  if (!doc) return false;
   if (!(await protect.beforeSave())) return false;
-  if (!saveAs && state.doc.path && state.doc.signedPath === state.doc.path) {
+  if (!saveAs && doc.path && doc.signedPath === doc.path) {
     const r = await dialog({
       title: 'This copy is digitally signed',
       body: 'Saving over it removes the digital signature. Save your changes as a new file instead?',
@@ -293,20 +347,21 @@ async function save(saveAs = false) {
   }
   busy('Saving…');
   try {
-    let { bytes, flattenedForms } = await buildPdf(state.doc);
+    let { bytes, flattenedForms } = await buildPdf(doc);
     bytes = await protect.finalizeBytes(bytes);
+    const fileName = docFileName('pdf');
     busy(false);
-    const path = await host.saveFile({ name: docFileName('pdf'), bytes, path: state.doc.path, saveAs: saveAs || !state.doc.path, mime: 'application/pdf' });
+    const path = await host.saveFile({ name: fileName, bytes, path: doc.path, saveAs: saveAs || !doc.path, mime: 'application/pdf' });
     if (!path) return false;
-    state.doc.path = host.isHosted ? path : null;
-    state.doc.name = host.isHosted ? path.split(/[\\/]/).pop() : docFileName('pdf');
-    $('#docTitle').value = baseName(state.doc.name);
-    state.doc.dirty = false;
+    doc.path = host.isHosted ? path : null;
+    doc.name = host.isHosted ? path.split(/[\\/]/).pop() : fileName;
+    if (state.doc === doc) $('#docTitle').value = baseName(doc.name);
+    doc.dirty = false;
     updateTitle();
-    if (state.doc.signedPath === path) state.doc.signedPath = null;
+    if (doc.signedPath === path) doc.signedPath = null;
     toast(
       (flattenedForms ? 'Saved. Form fields were made part of the page because pages were combined or reordered.' : 'Saved.') +
-        (state.doc.protection ? ' The file is locked with your password.' : '')
+        (doc.protection ? ' The file is locked with your password.' : '')
     );
     return true;
   } catch (e) {
@@ -372,16 +427,19 @@ function printCurrent() {
 
 function updateTitle() {
   const s = $('#saveState');
+  tabs.renderTabs();
+  // Windows asks before closing if any tab has unsaved changes, and names them.
+  const unsaved = tabs.unsavedTabs().map((t) => t.doc.name);
   if (!state.doc) {
     s.replaceChildren();
-    host.setDirty(false, APP);
+    host.setDirty(unsaved.length > 0, APP, unsaved);
     return;
   }
   s.replaceChildren(
     state.doc.dirty ? el('span', { class: 'ms' }, 'edit') : el('span', { class: 'ms' }, 'cloud_done'),
     state.doc.dirty ? 'Unsaved changes' : state.doc.path ? 'Saved' : ''
   );
-  host.setDirty(state.doc.dirty, `${state.doc.dirty ? '• ' : ''}${baseName(state.doc.name)} - ${APP}`);
+  host.setDirty(unsaved.length > 0, `${state.doc.dirty ? '• ' : ''}${baseName(state.doc.name)} - ${APP}`, unsaved);
 }
 
 // ---------------------------------------------------------------------------
@@ -477,7 +535,7 @@ function menus() {
       ['forward_to_inbox', 'Email this PDF…', emailDoc, '', needDoc],
       ['mail', 'Go to Mail', () => setApp('mail'), 'Ctrl+2'],
       ['-'],
-      ['close', 'Close document', closeDocument, '', needDoc],
+      ['close', 'Close document', () => closeDocument(), 'Ctrl+W', needDoc],
     ],
     Edit: [
       ['undo', 'Undo', () => undo(), 'Ctrl+Z', () => state.history.length > 0],
@@ -491,6 +549,9 @@ function menus() {
       ['edit_note', 'Edit existing text', () => setTool('edittext'), 'E', needDoc],
     ],
     View: [
+      ['fullscreen', 'Full page (hide the menus and tools)', () => tabs.setMenuHidden(true), 'F11', needDoc],
+      ['tab', 'Next document', () => tabs.stepTab(1), 'Ctrl+Tab', () => tabs.openCount() > 1],
+      ['-'],
       ['zoom_in', 'Zoom in', () => setZoom(state.zoom * 1.2), 'Ctrl++', needDoc],
       ['zoom_out', 'Zoom out', () => setZoom(state.zoom / 1.2), 'Ctrl+-', needDoc],
       ['fit_page_width', 'Fit width', () => applyFit('width'), '', needDoc],
@@ -1015,6 +1076,16 @@ async function newFormDialog() {
 }
 
 async function runCommand() {
+  if (commandRunning) return;
+  commandRunning = true;
+  try {
+    await runCommandNow();
+  } finally {
+    commandRunning = false;
+  }
+}
+
+async function runCommandNow() {
   const input = $('#commandInput');
   const text = input.value.trim();
   if (!text) return showExamples();
@@ -1214,6 +1285,7 @@ let findHits = [];
 let findIdx = -1;
 const textCache = new Map();
 function openFind() {
+  tabs.setMenuHidden(false); // the search box is in the top bar
   search.focusSearch();
 }
 function clearFind() {
@@ -1319,6 +1391,7 @@ async function renderStart() {
 function shortcutsDialog() {
   const rows = [
     ['Ctrl+1 / Ctrl+2', 'Documents / Mail'], ['Ctrl+,', 'Settings'], ['Ctrl+Enter', 'Send the email you are writing'],
+    ['Ctrl+Tab / Ctrl+Shift+Tab', 'Next / previous document'], ['Ctrl+W', 'Close this document'], ['F11', 'Full page: hide or show the menus'],
     ['Ctrl+O', 'Open'], ['Ctrl+S', 'Save'], ['Ctrl+Shift+S', 'Save as'], ['Ctrl+P', 'Print'], ['Ctrl+Shift+G', 'Sign'], ['Ctrl+Z / Ctrl+Y', 'Undo / Redo'],
     ['Ctrl+F', 'Find'], ['Ctrl+J', 'Show/hide side panel (Claude)'], ['Ctrl + mouse wheel', 'Zoom'], ['Ctrl+0', 'Actual size'],
     ['V', 'Select'], ['T', 'Add text'], ['E', 'Edit existing text'], ['H', 'Highlight'], ['U', 'Underline'], ['D', 'Draw'],
@@ -1365,6 +1438,9 @@ function onKey(e) {
     if (!typingInField(e) && mail.handleKey(e)) return e.preventDefault();
   }
   if (document.body.classList.contains('app-mail') || document.body.classList.contains('composing') || document.querySelector('.modal-backdrop')) return;
+  if (ctrl && (k === 'tab' || k === 'pagedown' || k === 'pageup')) return e.preventDefault(), tabs.stepTab(k === 'pageup' || (k === 'tab' && e.shiftKey) ? -1 : 1);
+  if (ctrl && k === 'w') return e.preventDefault(), closeDocument();
+  if (k === 'f11') return e.preventDefault(), tabs.setMenuHidden(!tabs.menuHidden());
   if (ctrl && k === 'o') return e.preventDefault(), openDialog();
   if (ctrl && k === 's') return e.preventDefault(), save(e.shiftKey);
   if (ctrl && k === 'p') return e.preventDefault(), printDoc();
@@ -1389,7 +1465,7 @@ function onKey(e) {
     else if (state.selectedAnnot) {
       state.selectedAnnot = null;
       emit('selection');
-    }
+    } else tabs.setMenuHidden(false);
     return;
   }
   if (e.key.startsWith('Arrow') && state.selectedAnnot) {
@@ -1404,6 +1480,7 @@ function onKey(e) {
   if (k === 'g') return pickRegion(grabRegion);
   if (e.key === '/' || (k === 'k' && ctrl)) {
     e.preventDefault();
+    tabs.setMenuHidden(false);
     return $('#commandInput').focus();
   }
   if (e.key === ' ' && state.tool === 'select') {
@@ -1448,17 +1525,17 @@ function initDrop() {
     if (state.doc) {
       const r = await dialog({
         title: 'Open dropped files',
-        body: `Add ${files.length === 1 ? files[0].name : files.length + ' files'} to this document, or open as a new document?`,
+        body: `Add ${files.length === 1 ? files[0].name : files.length + ' files'} to this document, or open ${files.length === 1 ? 'it in a new tab' : 'each in its own tab'}?`,
         buttons: [
           { label: 'Cancel', value: null },
-          { label: 'Open as new', value: 'new' },
+          { label: files.length === 1 ? 'Open in a new tab' : 'Open in new tabs', value: 'new' },
           { label: 'Add to this PDF', value: 'add', primary: true },
         ],
       });
       if (r === 'add') return insertFiles(files, state.currentPage + 1);
       if (r !== 'new') return;
     }
-    openFiles(files);
+    openEach(files);
   });
 }
 
@@ -1560,10 +1637,12 @@ async function main() {
     mail: mail.searchApi,
     openPath: (p) => openPath(p),
   });
-  on('docopen', () => {
-    textCache.clear();
-    search.docChanged();
-  });
+  on('docswitch', documentSwitched);
+  on('docopen', () => search.docChanged());
+  tabs.initTabs({ canLeave, close: closeDocument });
+  $('#tabNew').addEventListener('click', () => tabs.showTab(null));
+  $('#tabSave').addEventListener('click', () => save(false));
+  $('#btnFullPage').addEventListener('click', () => tabs.setMenuHidden(!tabs.menuHidden()));
   $$('#selMenu button').forEach((b) =>
     b.addEventListener('mousedown', (e) => {
       e.preventDefault();
@@ -1581,8 +1660,8 @@ async function main() {
   );
 
   // Messages from the Windows app (files opened from Explorer, "Open with", closing with unsaved changes).
-  host.onHostEvent('openPath', (p) => openPath(p));
-  host.onHostEvent('openPathAsPdf', (p) => openPath(p, { asPdf: true }));
+  host.onHostEvent('openPath', (p) => openFromWindows(p));
+  host.onHostEvent('openPathAsPdf', (p) => openFromWindows(p, { asPdf: true }));
   // v9.8: KonaSnap sends a picture whose words it couldn't read well; the deep reader straightens and reads it.
   host.onHostEvent('readTextPath', async (p) => {
     try {
@@ -1594,16 +1673,15 @@ async function main() {
   });
   host.onHostEvent('updateAvailable', (d) => toast(`PDF and Moore ${d && d.version} is ready to install: Tools › Check for updates…`, { ms: 12000 }));
   host.onHostEvent('saveBeforeClose', async () => {
-    const ok = await save(false);
-    if (ok) host.setDirty(false, APP);
+    if (await saveAll()) host.setDirty(false, APP);
     else host.cancelClose();
   });
   window.addEventListener('beforeunload', (e) => {
-    if (!host.isHosted && state.doc && state.doc.dirty) e.preventDefault();
+    if (!host.isHosted && tabs.unsavedTabs().length) e.preventDefault();
   });
   host.notifyReady();
   setTool('select');
-  window.pdfAndMoore = { state, openFiles, save, buildPdf: () => buildPdf(state.doc), runOcr, setFormMode, detectFields, autoNameAll, renderPageToCanvas, protect };
+  window.pdfAndMoore = { state, tabs, openEach, openFiles, save, buildPdf: () => buildPdf(state.doc), runOcr, setFormMode, detectFields, autoNameAll, renderPageToCanvas, protect };
 }
 
 main().catch((e) => {

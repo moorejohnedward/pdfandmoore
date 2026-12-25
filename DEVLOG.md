@@ -143,3 +143,15 @@ Each entry records what was built, why, and the concepts behind it. CHANGELOG.md
 - **Testing:** compiled on GitHub's Windows build server; the rest needs a real Windows PC.
 
 **Concepts:** per-user data isolation, browser profiles and user data folders, password hashing (salts, key stretching, PBKDF2) and constant-time comparison, data migration that can be retried safely, inter-process signaling with named events, process ID reuse.
+
+## 2026-12-24: v9.10, document tabs and Full page
+
+**Problem:** Only one PDF could be open at a time, and the menus took up so much room that a whole page never fit on screen.
+
+**Built**
+- **Tabs** without rewriting the editor. Every tool reads one shared `state` (the document on screen), so switching tabs puts away that document's place, zoom, undo steps and form mode, and brings out the other's.
+- **Full page:** hides everything but the tabs and fits the page, then puts each document back to its earlier size and place.
+- **One window:** a second copy of the app started by a double-click passes the file to the open one through a named pipe, then closes.
+- **Bug found by testing:** clicking a tab while still typing in a text box did nothing. Finishing the text redrew the tabs between mouse-down and mouse-up, so the click was lost. Tabs are now updated in place.
+
+**Concepts:** saving and restoring UI state, race conditions (work that finishes after you've switched away), single-instance apps and inter-process communication with named pipes, DOM event order.

@@ -755,6 +755,7 @@ export async function signWithDigitalId() {
 // Wiring
 // ===========================================================================
 export function initProtect() {
+  on('docswitch', () => emit('protection'));
   on('docopen', () => {
     if (!state.doc) return;
     const s = state.doc.sources.find((x) => x.openPassword);

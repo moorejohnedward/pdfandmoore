@@ -2,6 +2,18 @@
 
 A record of what was built and when (Hawaii time). Newest first.
 
+## v9.10.0 — Thursday, December 24, 2026
+**Tabs for open documents, and Full page**
+- **Tabs:** open as many PDFs as you like in one window and click a tab to switch. Each document keeps its own place, zoom, undo steps, form entries and Claude chat. A yellow dot means unsaved changes.
+- **Open…** with several files picked gives each one its own tab. (To join files into one PDF, use **Combine files**.) The **+** goes to the start screen; your open documents stay in their tabs.
+- **Double-clicking a PDF** while PDF and Moore is open adds it as a tab in that window. For a second window side by side, start PDF and Moore again and open the file from there.
+- Opening a file that is already open goes to its tab.
+- **Full page** (right end of the tab row, or **F11**) hides the menus, tools, page list and side panel and fits the whole page on screen. The tabs and Save stay. **Show menu**, F11 or Esc brings everything back the way it was.
+- Closing the window names every document with unsaved changes; Yes saves them all.
+- Shortcuts: **Ctrl+Tab** / **Ctrl+Shift+Tab** (or Ctrl+Page Down / Page Up) to switch, **Ctrl+W** or the mouse wheel button to close a tab.
+- Word, Excel, PowerPoint and text files still open in their own windows.
+- New code: `js/tabs.js`, `Services/OpenInTab.cs` (a newly started copy hands its file to the open one over a named pipe only this Windows user can use).
+
 ## v9.9.0 — Monday, November 16, 2026
 **Profiles: several people can share PDF and Moore, each with their own sign-in**
 - **Who's using PDF and Moore?** A start-up screen with a big round initial for each person, like Chrome or Netflix profiles. It shows when more than one person is set up or anyone has a PIN; with just one person and no PIN, the app starts straight up like before.

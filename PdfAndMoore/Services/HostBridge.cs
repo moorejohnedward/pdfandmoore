@@ -176,7 +176,8 @@ public sealed class HostBridge
                 return _recent.Load();
 
             case "setState":
-                _window.SetDocumentState(Bool(args, "dirty"), Str(args, "title"));
+                _window.SetDocumentState(Bool(args, "dirty"), Str(args, "title"),
+                    (Str(args, "unsaved") ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries));
                 return true;
 
             case "cancelClose":
