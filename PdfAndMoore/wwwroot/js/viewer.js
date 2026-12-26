@@ -89,11 +89,12 @@ class PageView {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, vp.width, vp.height);
+    this.hideDrawnFields();
     this.renderTask = this.pdfPage.render({
       canvasContext: ctx,
       viewport: vp,
-      // Fillable fields are drawn by our own form layer, so hide their PDF appearance.
-      annotationMode: pdfjsLib.AnnotationMode.ENABLE,
+      // Fillable fields are drawn by our own form layer, so hide their PDF appearance (or the text shows twice).
+      annotationMode: pdfjsLib.AnnotationMode.ENABLE_STORAGE,
     });
     const task = this.renderTask;
     try {
@@ -109,6 +110,15 @@ class PageView {
     if (seq !== this.renderSeq) return;
     this.renderAnnots();
     this.renderForms();
+  }
+
+  /** Tell pdf.js which field boxes our form layer shows, so it leaves them out of the page picture. All others stay. */
+  hideDrawnFields() {
+    const storage = this.source.pdf.annotationStorage;
+    for (const f of (state.doc.fields && state.doc.fields[this.page.src]) || []) {
+      if (f.kind === 'signature') continue; // no input of ours: the PDF's own look stays
+      for (const w of f.widgets) if (w.pdfjsId && !w.hidden && w.pageIndex === this.page.index) storage.setValue(w.pdfjsId, { noView: true });
+    }
   }
 
   /** This page is no longer on screen (its document was closed or another tab is showing): stop drawing it. */
@@ -420,7 +430,7 @@ class PageView {
     const s = cssScale();
     for (const f of fields) {
       f.widgets.forEach((w) => {
-        if (w.pageIndex !== this.page.index) return;
+        if (w.pageIndex !== this.page.index || w.hidden) return;
         const v = this.userRectToView(...w.rect);
         const style = { left: v.x + 'px', top: v.y + 'px', width: v.w + 'px', height: v.h + 'px', fontSize: Math.max(8, Math.min(v.h * 0.65, 14 * s)) + 'px' };
         const cur = f.name in values ? values[f.name] : f.value;
@@ -449,6 +459,7 @@ class PageView {
           input.addEventListener('change', () => set(input.value));
         }
         if (input) {
+          if (w.border) input.classList.add('bordered');
           input.addEventListener('mousedown', (e) => e.stopPropagation());
           input.addEventListener('keydown', (e) => e.stopPropagation());
           this.formLayer.append(input);

@@ -2,6 +2,14 @@
 
 A record of what was built and when (Hawaii time). Newest first.
 
+## v9.10.1 — Saturday, December 26, 2026
+**Fixes: double text in forms, and printing**
+- **Double text:** PDFs with filled-in form fields showed the text twice, one copy over the other. Each field is now drawn once.
+- Fields the PDF marks as hidden stay hidden.
+- **Printing:** every page prints on exactly one sheet. Legal and other long pages used to run onto an extra sheet; now they shrink to fit.
+- Sideways (landscape) pages print at full size: on sideways paper when the whole document is sideways, or turned to fill the sheet in a mixed document.
+- The page pictures stay ready until the print dialog closes, and printed pages use the same built-in fonts as the screen.
+
 ## v9.10.0 — Thursday, December 24, 2026
 **Tabs for open documents, and Full page**
 - **Tabs:** open as many PDFs as you like in one window and click a tab to switch. Each document keeps its own place, zoom, undo steps, form entries and Claude chat. A yellow dot means unsaved changes.

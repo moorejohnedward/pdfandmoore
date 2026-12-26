@@ -9,14 +9,20 @@ import { el, $, busy, busyProgress, toast, escapeHtml } from './util.js';
 export async function printPdfBytes(bytes, { message = 'Preparing to print…' } = {}) {
   busy(message);
   try {
-    const { pdfjsLib } = await import('./doc.js');
-    const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+    const { pdfjsLib, PDFJS_OPTS } = await import('./doc.js');
+    const pdf = await pdfjsLib.getDocument({ ...PDFJS_OPTS, data: bytes }).promise;
     const area = $('#printArea');
-    area.replaceChildren();
+    clearPrintArea();
+    const sizes = [];
+    for (let i = 1; i <= pdf.numPages; i++) sizes.push((await pdf.getPage(i)).getViewport({ scale: 1 }));
+    // All pages sideways: print on sideways paper. A mix: turn the sideways ones so they fill an upright sheet.
+    const allWide = sizes.every((s) => s.width > s.height);
+    if (allWide) area.append(el('style', {}, '@page { size: landscape; margin: 0; }'));
     for (let i = 1; i <= pdf.numPages; i++) {
       busyProgress((i - 1) / pdf.numPages);
       const p = await pdf.getPage(i);
-      const vp = p.getViewport({ scale: 150 / 72 });
+      const turn = !allWide && sizes[i - 1].width > sizes[i - 1].height ? 90 : 0;
+      const vp = p.getViewport({ scale: 150 / 72, rotation: (p.rotate + turn) % 360 });
       const c = document.createElement('canvas');
       c.width = vp.width;
       c.height = vp.height;
@@ -24,18 +30,26 @@ export async function printPdfBytes(bytes, { message = 'Preparing to print…' }
       g.fillStyle = '#fff';
       g.fillRect(0, 0, c.width, c.height);
       await p.render({ canvasContext: g, viewport: vp }).promise;
-      area.append(el('img', { src: c.toDataURL('image/jpeg', 0.92) }));
+      const img = el('img', { src: c.toDataURL('image/jpeg', 0.92) });
+      await img.decode(); // ready before the print dialog opens, or the page could come out blank
+      area.append(el('div', { class: 'print-page' }, img));
     }
+    pdf.destroy();
     busy(false);
     await new Promise((r) => setTimeout(r, 200));
+    // Free the page pictures only when the print dialog has closed.
+    window.addEventListener('afterprint', clearPrintArea, { once: true });
     window.print();
   } catch (e) {
     busy(false);
+    clearPrintArea();
     toast('Could not print: ' + (e.message || e), { error: true });
-  } finally {
-    // Free the page pictures once the print dialog is done with them.
-    setTimeout(() => $('#printArea')?.replaceChildren(), 1500);
   }
+}
+
+function clearPrintArea() {
+  window.removeEventListener('afterprint', clearPrintArea);
+  $('#printArea')?.replaceChildren();
 }
 
 // ---------------------------------------------------------------------------

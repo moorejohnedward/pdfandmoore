@@ -8,7 +8,7 @@ export { pdfjsLib };
 const PDFLib = window.PDFLib;
 const { PDFDocument, rgb, degrees, StandardFonts, BlendMode, PDFName, PDFHexString } = PDFLib;
 
-const PDFJS_OPTS = {
+export const PDFJS_OPTS = {
   cMapUrl: new URL('../lib/pdfjs/cmaps/', import.meta.url).href,
   cMapPacked: true,
   standardFontDataUrl: new URL('../lib/pdfjs/standard_fonts/', import.meta.url).href,
@@ -205,7 +205,16 @@ export async function readFormFields(source) {
         const mk = w.getAppearanceCharacteristics();
         border = !!(mk && mk.getBorderColor() && mk.getBorderColor().length);
       } catch {}
-      widgets.push({ pageIndex, rect: [r.x, r.y, r.x + r.width, r.y + r.height], onValue, border });
+      // pdf.js names a field box by its object number; the page view uses this to draw each box only once.
+      let pdfjsId = null;
+      let hidden = false;
+      try {
+        const ref = doc.context.getObjectRef(w.dict);
+        if (ref) pdfjsId = ref.objectNumber + 'R' + (ref.generationNumber || '');
+        const flags = w.dict.lookup(PDFName.of('F'));
+        hidden = !!((flags ? flags.asNumber() : 0) & (2 | 32)); // Hidden or NoView
+      } catch {}
+      widgets.push({ pageIndex, rect: [r.x, r.y, r.x + r.width, r.y + r.height], onValue, border, pdfjsId, hidden });
     });
     out.push({ name: f.getName(), kind, value, options, widgets, readOnly: f.isReadOnly(), multiline, required });
   }
